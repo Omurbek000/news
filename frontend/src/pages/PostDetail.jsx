@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import api from '../api/axios';
-import { useAuth } from '../contexts/AuthContext';
+import { mediaUrl } from '../api/media';
+import { useAuth } from '../contexts/useAuth';
 
 const textareaStyle = {
   width: '100%',
@@ -135,11 +136,13 @@ export default function PostDetail() {
   const [commentText, setCommentText] = useState('');
   const [replyTo, setReplyTo] = useState(null);
   const [replyText, setReplyText] = useState('');
+  const [error, setError] = useState(null);
   const { user } = useAuth();
 
   const fetchPost = async () => {
     const res = await api.get(`/posts/${id}/`);
     setPost(res.data);
+    setError(null);
   };
   const fetchComments = async () => {
     const res = await api.get(`/posts/${id}/comments/`);
@@ -147,8 +150,23 @@ export default function PostDetail() {
   };
 
   useEffect(() => {
-    fetchPost();
-    fetchComments();
+    let ignore = false;
+    api.get(`/posts/${id}/`)
+      .then(res => {
+        if (ignore) return;
+        setPost(res.data);
+        setError(null);
+      })
+      .catch(err => {
+        if (ignore) return;
+        setError(err.response?.status === 404 ? 'notfound' : 'error');
+      });
+    api.get(`/posts/${id}/comments/`)
+      .then(res => {
+        if (!ignore) setComments(res.data.results || res.data);
+      })
+      .catch(console.error);
+    return () => { ignore = true; };
   }, [id]);
 
   const handleAddComment = async (e) => {
@@ -193,6 +211,19 @@ export default function PostDetail() {
     }
   };
 
+  if (error === 'notfound') {
+    return (
+      <div className="container" style={{ textAlign: 'center', padding: '3rem 1rem' }}>
+        <h2>Пост не найден</h2>
+        <Link to="/" className="read-more">← На главную</Link>
+      </div>
+    );
+  }
+
+  if (error) {
+    return <div className="container">Не удалось загрузить пост. Попробуйте позже.</div>;
+  }
+
   if (!post) return <div className="container">Загрузка...</div>;
 
   return (
@@ -200,7 +231,7 @@ export default function PostDetail() {
       <div className="post-detail">
         {post.image && (
           <img
-            src={post.image.startsWith('http') ? post.image : `http://127.0.0.1:8080${post.image}`}
+            src={mediaUrl(post.image)}
             alt={post.title}
             className="post-image"
           />

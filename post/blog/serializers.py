@@ -67,6 +67,12 @@ class LoginSerializer(serializers.Serializer):
         }
 
 
+class LogoutSerializer(serializers.Serializer):
+    """Refresh-токен для выхода из системы."""
+
+    refresh = serializers.CharField()
+
+
 class ChangePasswordSerializer(serializers.Serializer):
     """Смена пароля авторизованным пользователем."""
 

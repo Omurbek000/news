@@ -1,39 +1,47 @@
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import api from '../api/axios';
+import { AuthContext } from './useAuth';
 
-const AuthContext = createContext();
-export const useAuth = () => useContext(AuthContext);
+const getStoredTokens = () => {
+  try {
+    return JSON.parse(localStorage.getItem('tokens') || '{}');
+  } catch {
+    return {};
+  }
+};
+
+const sumUnread = (dialogs) =>
+  dialogs.reduce((total, dialog) => total + (dialog.unread_count || 0), 0);
 
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => Boolean(getStoredTokens().access));
   const [unreadCount, setUnreadCount] = useState(0);
 
   useEffect(() => {
-    const tokens = JSON.parse(localStorage.getItem('tokens') || '{}');
-    if (tokens.access) {
-      api.get('/users/me/')
-        .then(res => setUser(res.data))
-        .catch(() => {
-          localStorage.removeItem('tokens');
-          setUser(null);
-        })
-        .finally(() => setLoading(false));
-    } else setLoading(false);
+    if (!getStoredTokens().access) return;
+    api.get('/users/me/')
+      .then(res => setUser(res.data))
+      .catch(() => {
+        localStorage.removeItem('tokens');
+        setUser(null);
+      })
+      .finally(() => setLoading(false));
   }, []);
 
   const fetchUnreadCount = useCallback(async () => {
     try {
       const res = await api.get('/messages/dialogs/');
-      const dialogs = res.data.results || res.data;
-      const count = dialogs.reduce((sum, dialog) => sum + (dialog.unread_count || 0), 0);
-      setUnreadCount(count);
+      setUnreadCount(sumUnread(res.data.results || res.data));
     } catch { /* ignore */ }
   }, []);
 
   useEffect(() => {
-    if (user) fetchUnreadCount();
-  }, [user, fetchUnreadCount]);
+    if (!user) return;
+    api.get('/messages/dialogs/')
+      .then(res => setUnreadCount(sumUnread(res.data.results || res.data)))
+      .catch(() => {});
+  }, [user]);
 
   useEffect(() => {
     const handleForcedLogout = () => {
@@ -56,7 +64,7 @@ export const AuthProvider = ({ children }) => {
   const register = (data) => api.post('/auth/register/', data);
 
   const logout = async () => {
-    const tokens = JSON.parse(localStorage.getItem('tokens') || '{}');
+    const tokens = getStoredTokens();
     if (tokens.refresh) {
       try {
         await api.post('/auth/logout/', { refresh: tokens.refresh });

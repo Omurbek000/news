@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../api/axios';
-import { useAuth } from '../contexts/AuthContext';
+import { mediaUrl } from '../api/media';
+import { useAuth } from '../contexts/useAuth';
 
 export default function Favorites() {
   const [favorites, setFavorites] = useState([]);
@@ -28,7 +29,7 @@ export default function Favorites() {
           <div key={fav.id} className="post-card" onClick={() => navigate(`/post/${fav.post}`)}>
             {post?.image && (
               <img
-                src={post.image.startsWith('http') ? post.image : `http://127.0.0.1:8080${post.image}`}
+                src={mediaUrl(post.image)}
                 alt={post.title}
                 className="post-image"
               />

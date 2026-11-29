@@ -25,6 +25,7 @@ from .serializers import (
     DialogSerializer,
     FavoriteSerializer,
     LoginSerializer,
+    LogoutSerializer,
     MessageListSerializer,
     MessageSerializer,
     PostCreateUpdateSerializer,
@@ -59,11 +60,14 @@ class LoginView(generics.GenericAPIView):
 
 class LogoutView(generics.GenericAPIView):
     """POST /api/auth/logout/ — выход, помещает refresh-токен в blacklist."""
+    serializer_class = LogoutSerializer
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
         try:
-            token = RefreshToken(request.data["refresh"])
+            token = RefreshToken(serializer.validated_data["refresh"])
             token.blacklist()
             return Response(
                 {"detail": "Вы успешно вышли из системы."},

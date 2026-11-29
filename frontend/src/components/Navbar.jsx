@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { useAuth } from '../contexts/AuthContext';
+import { useAuth } from '../contexts/useAuth';
 import { FaSearch, FaHeart, FaEnvelope, FaUser, FaCog, FaSignOutAlt, FaPenAlt } from 'react-icons/fa';
 import Avatar from 'react-avatar';
 

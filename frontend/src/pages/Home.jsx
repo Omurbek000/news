@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import api from '../api/axios';
+import { mediaUrl } from '../api/media';
 
 export default function Home() {
   const [posts, setPosts] = useState([]);
@@ -14,15 +15,25 @@ export default function Home() {
   const categoryId = searchParams.get('category') || '';
   const ordering = searchParams.get('ordering') || '-created_at';
 
-  const fetchPosts = async (url = null) => {
+  useEffect(() => {
+    const params = new URLSearchParams();
+    if (searchQuery) params.append('search', searchQuery);
+    if (categoryId) params.append('category', categoryId);
+    if (ordering) params.append('ordering', ordering);
+    api.get(`/posts/?${params.toString()}`)
+      .then(res => {
+        setPosts(res.data.results || res.data);
+        setNextPageUrl(res.data.next);
+        setPrevPageUrl(res.data.previous);
+      })
+      .catch(console.error)
+      .finally(() => setLoading(false));
+  }, [searchQuery, categoryId, ordering]);
+
+  const fetchPosts = async (url) => {
     setLoading(true);
     try {
-      const params = new URLSearchParams();
-      if (searchQuery) params.append('search', searchQuery);
-      if (categoryId) params.append('category', categoryId);
-      if (ordering) params.append('ordering', ordering);
-      const finalUrl = url || `/posts/?${params.toString()}`;
-      const res = await api.get(finalUrl);
+      const res = await api.get(url);
       setPosts(res.data.results || res.data);
       setNextPageUrl(res.data.next);
       setPrevPageUrl(res.data.previous);
@@ -32,10 +43,6 @@ export default function Home() {
       setLoading(false);
     }
   };
-
-  useEffect(() => {
-    fetchPosts();
-  }, [searchQuery, categoryId, ordering]);
 
   useEffect(() => {
     api.get('/categories/')
@@ -93,7 +100,7 @@ export default function Home() {
           <div key={post.id} className="post-card">
             {post.image && (
               <img
-                src={post.image.startsWith('http') ? post.image : `http://127.0.0.1:8080${post.image}`}
+                src={mediaUrl(post.image)}
                 alt={post.title}
                 className="post-image"
               />
