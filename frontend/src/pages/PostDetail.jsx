@@ -133,6 +133,7 @@ export default function PostDetail() {
   const { id } = useParams();
   const [post, setPost] = useState(null);
   const [comments, setComments] = useState([]);
+  const [commentsNext, setCommentsNext] = useState(null);
   const [commentText, setCommentText] = useState('');
   const [replyTo, setReplyTo] = useState(null);
   const [replyText, setReplyText] = useState('');
@@ -147,6 +148,14 @@ export default function PostDetail() {
   const fetchComments = async () => {
     const res = await api.get(`/posts/${id}/comments/`);
     setComments(res.data.results || res.data);
+    setCommentsNext(res.data.next || null);
+  };
+
+  const loadMoreComments = async () => {
+    if (!commentsNext) return;
+    const res = await api.get(commentsNext);
+    setComments(prev => [...prev, ...(res.data.results || res.data)]);
+    setCommentsNext(res.data.next || null);
   };
 
   useEffect(() => {
@@ -163,7 +172,9 @@ export default function PostDetail() {
       });
     api.get(`/posts/${id}/comments/`)
       .then(res => {
-        if (!ignore) setComments(res.data.results || res.data);
+        if (ignore) return;
+        setComments(res.data.results || res.data);
+        setCommentsNext(res.data.next || null);
       })
       .catch(console.error);
     return () => { ignore = true; };
@@ -276,6 +287,15 @@ export default function PostDetail() {
           onReply={handleReply}
         />
       ))}
+      {commentsNext && (
+        <button
+          onClick={loadMoreComments}
+          className="read-more"
+          style={{ marginTop: '0.5rem', cursor: 'pointer', border: 'none' }}
+        >
+          Показать ещё комментарии
+        </button>
+      )}
     </div>
   );
 }

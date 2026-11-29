@@ -45,7 +45,7 @@ class Post(models.Model):
         upload_to="post_images/", null=True, blank=True, verbose_name="Обложка"
     )
     author = models.ForeignKey(
-        User, on_delete=models.SET_NULL, null=True,
+        User, on_delete=models.CASCADE, null=True,
         related_name="posts", verbose_name="Автор"
     )
     category = models.ForeignKey(
@@ -75,7 +75,7 @@ class Comment(models.Model):
         related_name="comments", verbose_name="Пост"
     )
     author = models.ForeignKey(
-        User, on_delete=models.SET_NULL, null=True,
+        User, on_delete=models.CASCADE, null=True,
         related_name="comments", verbose_name="Автор"
     )
     parent = models.ForeignKey(

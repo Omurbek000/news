@@ -246,11 +246,10 @@ class CommentSerializer(serializers.ModelSerializer):
         read_only_fields = ("id", "author", "created_at")
 
     def get_replies(self, obj):
-        if obj.replies.exists():
-            return CommentSerializer(
-                obj.replies.all(), many=True, context=self.context
-            ).data
-        return []
+        replies = list(obj.replies.all())
+        if not replies:
+            return []
+        return CommentSerializer(replies, many=True, context=self.context).data
 
     def get_likes_count(self, obj):
         return obj.likes.count()

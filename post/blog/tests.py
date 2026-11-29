@@ -1,4 +1,5 @@
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.test import TestCase
 from django.urls import reverse
 from rest_framework import status
@@ -117,6 +118,20 @@ class UserTests(TestCase):
         self.assertIn("email", res.data)
         self.assertIn("phone", res.data)
 
+    def test_delete_account_removes_owned_content(self):
+        other = User.objects.create_user(username="other", password="pass1234")
+        post = Post.objects.create(
+            title="Post", text="Text", author=self.user, status="published"
+        )
+        comment = Comment.objects.create(post=post, author=self.user, text="Comment")
+        message = Message.objects.create(sender=self.user, recipient=other, text="Hi")
+        self.client.force_authenticate(user=self.user)
+        res = self.client.delete(reverse("me"))
+        self.assertEqual(res.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertFalse(Post.objects.filter(pk=post.pk).exists())
+        self.assertFalse(Comment.objects.filter(pk=comment.pk).exists())
+        self.assertFalse(Message.objects.filter(pk=message.pk).exists())
+
 
 class CategoryTests(TestCase):
     """Тесты категорий."""
@@ -144,6 +159,7 @@ class PostTests(TestCase):
     """Тесты постов."""
 
     def setUp(self):
+        cache.clear()
         self.client = APIClient()
         self.user = User.objects.create_user(username="author", password="testpass123")
         self.category = Category.objects.create(name="Технологии", slug="tech")
@@ -190,6 +206,13 @@ class PostTests(TestCase):
 
     def test_views_increment(self):
         self.client.get(reverse("post-detail", args=[self.post.id]))
+        self.post.refresh_from_db()
+        self.assertEqual(self.post.views, 1)
+
+    def test_views_do_not_increment_on_repeat_view(self):
+        url = reverse("post-detail", args=[self.post.id])
+        self.client.get(url)
+        self.client.get(url)
         self.post.refresh_from_db()
         self.assertEqual(self.post.views, 1)
 

@@ -1,4 +1,5 @@
-from django.db.models import Count, F, Q
+from django.core.cache import cache
+from django.db.models import Count, F, Prefetch, Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django_filters.rest_framework import DjangoFilterBackend
@@ -183,8 +184,14 @@ class PostViewSet(viewsets.ModelViewSet):
 
     def retrieve(self, request, *args, **kwargs):
         instance = self.get_object()
-        Post.objects.filter(pk=instance.pk).update(views=F("views") + 1)
-        instance.refresh_from_db()
+        if request.user.is_authenticated:
+            viewer = f"user:{request.user.pk}"
+        else:
+            viewer = f"ip:{request.META.get('REMOTE_ADDR', '')}"
+        cache_key = f"post_viewed:{instance.pk}:{viewer}"
+        if cache.add(cache_key, True, 60 * 60):
+            Post.objects.filter(pk=instance.pk).update(views=F("views") + 1)
+            instance.refresh_from_db()
         serializer = self.get_serializer(instance)
         return Response(serializer.data)
 
@@ -228,10 +235,16 @@ class CommentViewSet(viewsets.ModelViewSet):
         if getattr(self, "swagger_fake_view", False):
             return Comment.objects.none()
         post = self.get_post()
-        return Comment.objects.filter(
-            post=post,
-            parent=None,
-        ).select_related("author")
+        return (
+            Comment.objects.filter(post=post, parent=None)
+            .select_related("author")
+            .prefetch_related(
+                Prefetch(
+                    "replies",
+                    queryset=Comment.objects.select_related("author"),
+                )
+            )
+        )
 
     def perform_create(self, serializer):
         serializer.save(author=self.request.user, post=self.get_post())
