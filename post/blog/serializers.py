@@ -1,16 +1,46 @@
+from django.conf import settings
 from django.contrib.auth import authenticate
 from django.contrib.auth.password_validation import validate_password
+from django.db import IntegrityError, transaction
 from rest_framework import serializers
+from rest_framework.validators import UniqueValidator
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from .models import Category, Comment, CommentLike, Favorite, Message, Post, User
 
+MAX_IMAGE_MB = settings.MAX_IMAGE_UPLOAD_SIZE // (1024 * 1024)
+
+
+class ImageSizeValidationMixin:
+    """Ограничивает размер загружаемого изображения."""
+
+    def validate_image(self, value):
+        if value and value.size > settings.MAX_IMAGE_UPLOAD_SIZE:
+            raise serializers.ValidationError(
+                f"Файл слишком большой (максимум {MAX_IMAGE_MB} МБ)."
+            )
+        return value
+
 
 # ───────────────────────────── AUTH ─────────────────────────────
 
-class RegisterSerializer(serializers.ModelSerializer):
+class RegisterSerializer(ImageSizeValidationMixin, serializers.ModelSerializer):
     """Регистрация нового пользователя."""
 
+    email = serializers.EmailField(
+        required=True,
+        error_messages={
+            "required": "Укажите email.",
+            "blank": "Укажите email.",
+            "invalid": "Введите корректный email.",
+        },
+        validators=[
+            UniqueValidator(
+                queryset=User.objects.all(),
+                message="Пользователь с таким email уже существует.",
+            )
+        ],
+    )
     password = serializers.CharField(
         write_only=True, required=True, validators=[validate_password]
     )
@@ -24,16 +54,9 @@ class RegisterSerializer(serializers.ModelSerializer):
             "phone", "age", "avatar", "bio",
         )
 
-    def validate_email(self, value):
-        if User.objects.filter(email=value).exists():
-            raise serializers.ValidationError("Пользователь с таким email уже существует.")
-        return value
-
     def validate(self, attrs):
         if attrs["password"] != attrs["password2"]:
             raise serializers.ValidationError({"password": "Пароли не совпадают."})
-        # Дополнительная проверка пароля (validate_password уже вызван, но можно и явно)
-        # validate_password(attrs["password"], user=None)
         return attrs
 
     def create(self, validated_data):
@@ -41,7 +64,13 @@ class RegisterSerializer(serializers.ModelSerializer):
         password = validated_data.pop("password")
         user = User(**validated_data)
         user.set_password(password)
-        user.save()
+        try:
+            with transaction.atomic():
+                user.save()
+        except IntegrityError:
+            raise serializers.ValidationError(
+                {"email": "Пользователь с таким email уже существует."}
+            )
         return user
 
 
@@ -134,18 +163,27 @@ class UserPublicProfileSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
-class UserUpdateSerializer(serializers.ModelSerializer):
+class UserUpdateSerializer(ImageSizeValidationMixin, serializers.ModelSerializer):
     """Редактирование профиля (только своё)."""
+
+    email = serializers.EmailField(
+        required=True,
+        error_messages={
+            "required": "Укажите email.",
+            "blank": "Укажите email.",
+            "invalid": "Введите корректный email.",
+        },
+        validators=[
+            UniqueValidator(
+                queryset=User.objects.all(),
+                message="Этот email уже занят.",
+            )
+        ],
+    )
 
     class Meta:
         model = User
         fields = ("username", "email", "phone", "age", "avatar", "bio")
-
-    def validate_email(self, value):
-        user = self.context["request"].user
-        if User.objects.filter(email=value).exclude(pk=user.pk).exists():
-            raise serializers.ValidationError("Этот email уже занят.")
-        return value
 
 
 # ─────────────────────────── CATEGORY ───────────────────────────
@@ -218,7 +256,7 @@ class PostDetailSerializer(serializers.ModelSerializer):
         return self._get_favorite_id(obj) is not None
 
 
-class PostCreateUpdateSerializer(serializers.ModelSerializer):
+class PostCreateUpdateSerializer(ImageSizeValidationMixin, serializers.ModelSerializer):
     """Создание и редактирование поста."""
 
     class Meta:

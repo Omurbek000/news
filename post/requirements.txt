@@ -7,3 +7,4 @@ phonenumbers==9.0.31
 drf-spectacular==0.29.0
 django-cors-headers==4.9.0
 python-dotenv==1.2.2
+Pillow==12.2.0

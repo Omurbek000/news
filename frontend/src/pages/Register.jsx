@@ -2,6 +2,25 @@ import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../contexts/useAuth';
 
+const fieldLabels = {
+  username: 'Логин',
+  email: 'Email',
+  password: 'Пароль',
+  password2: 'Повтор пароля',
+};
+
+const formatErrors = (data) => {
+  if (!data) return 'Ошибка регистрации';
+  if (typeof data === 'string') return data;
+  if (Array.isArray(data)) return data.join(' ');
+  const messages = Object.entries(data).flatMap(([field, value]) => {
+    const list = Array.isArray(value) ? value : [value];
+    const label = fieldLabels[field];
+    return list.map(msg => (label ? `${label}: ${msg}` : msg));
+  });
+  return messages.join(' ') || 'Ошибка регистрации';
+};
+
 export default function Register() {
   const [form, setForm] = useState({ username: '', email: '', password: '', password2: '' });
   const [error, setError] = useState('');
@@ -19,8 +38,8 @@ export default function Register() {
     try {
       await register(form);
       navigate('/login');
-    } catch {
-      setError('Ошибка регистрации');
+    } catch (err) {
+      setError(formatErrors(err.response?.data));
     }
   };
 

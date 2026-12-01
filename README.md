@@ -93,7 +93,7 @@ npm run dev
 
 ```bash
 cd post
-python manage.py test        # 62 теста
+python manage.py test        # 68 тестов
 
 cd ../frontend
 npm run lint

@@ -8,6 +8,7 @@ from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import filters, generics, permissions, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
 from rest_framework_simplejwt.tokens import RefreshToken
 
@@ -46,12 +47,16 @@ class RegisterView(generics.CreateAPIView):
     queryset = User.objects.all()
     serializer_class = RegisterSerializer
     permission_classes = [permissions.AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "auth"
 
 
 class LoginView(generics.GenericAPIView):
     """POST /api/auth/login/ — вход, возвращает access + refresh токены."""
     serializer_class = LoginSerializer
     permission_classes = [permissions.AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "auth"
 
     def post(self, request):
         serializer = self.get_serializer(data=request.data)
@@ -217,6 +222,12 @@ class CommentViewSet(viewsets.ModelViewSet):
     """Комментарии к конкретному посту (вложенный роутер)."""
     serializer_class = CommentSerializer
     permission_classes = [IsAuthorOrReadOnly]
+    throttle_scope = "comments"
+
+    def get_throttles(self):
+        if self.action in ("create", "like"):
+            return [ScopedRateThrottle()]
+        return []
 
     def get_post(self):
         """Пост из URL; черновик доступен только его автору."""

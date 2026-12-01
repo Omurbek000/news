@@ -1,7 +1,11 @@
+from io import BytesIO
+
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from django.urls import reverse
+from PIL import Image
 from rest_framework import status
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import RefreshToken
@@ -15,6 +19,7 @@ class AuthTests(TestCase):
     """Тесты регистрации, входа, logout."""
 
     def setUp(self):
+        cache.clear()
         self.client = APIClient()
         self.register_url = reverse("register")
         self.login_url = reverse("login")
@@ -51,6 +56,16 @@ class AuthTests(TestCase):
         res = self.client.post(self.register_url, data)
         self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
 
+    def test_register_requires_email(self):
+        data = {
+            "username": "newuser",
+            "password": "StrongPass123!",
+            "password2": "StrongPass123!",
+        }
+        res = self.client.post(self.register_url, data)
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("email", res.data)
+
     def test_login_success(self):
         User.objects.create_user(username="testuser", password="testpass123")
         data = {"username": "testuser", "password": "testpass123"}
@@ -63,6 +78,14 @@ class AuthTests(TestCase):
         data = {"username": "nobody", "password": "wrongpass"}
         res = self.client.post(self.login_url, data)
         self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_login_throttled(self):
+        User.objects.create_user(username="throttle", password="pass1234")
+        data = {"username": "throttle", "password": "pass1234"}
+        for _ in range(10):
+            self.client.post(self.login_url, data)
+        res = self.client.post(self.login_url, data)
+        self.assertEqual(res.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
 
     def test_logout(self):
         user = User.objects.create_user(username="testuser", password="testpass123")
@@ -204,6 +227,21 @@ class PostTests(TestCase):
         res = self.client.delete(reverse("post-detail", args=[self.post.id]))
         self.assertEqual(res.status_code, status.HTTP_204_NO_CONTENT)
 
+    def test_post_image_too_large(self):
+        buffer = BytesIO()
+        Image.new("RGB", (1400, 1400), "white").save(buffer, format="BMP")
+        image = SimpleUploadedFile(
+            "big.bmp", buffer.getvalue(), content_type="image/bmp"
+        )
+        self.client.force_authenticate(user=self.user)
+        res = self.client.post(
+            reverse("post-list"),
+            {"title": "Big", "text": "Text", "image": image},
+            format="multipart",
+        )
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("image", res.data)
+
     def test_views_increment(self):
         self.client.get(reverse("post-detail", args=[self.post.id]))
         self.post.refresh_from_db()
@@ -271,6 +309,7 @@ class CommentTests(TestCase):
     """Тесты комментариев."""
 
     def setUp(self):
+        cache.clear()
         self.client = APIClient()
         self.user = User.objects.create_user(username="commenter", password="testpass123")
         self.post = Post.objects.create(title="Post", text="Text", author=self.user, status="published")
@@ -287,6 +326,14 @@ class CommentTests(TestCase):
     def test_create_comment_requires_auth(self):
         res = self.client.post(f"/api/posts/{self.post.id}/comments/", {"text": "Great post!"})
         self.assertEqual(res.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_create_comment_throttled(self):
+        self.client.force_authenticate(user=self.user)
+        url = f"/api/posts/{self.post.id}/comments/"
+        for i in range(30):
+            self.client.post(url, {"text": f"comment {i}"})
+        res = self.client.post(url, {"text": "one more"})
+        self.assertEqual(res.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
 
 
 class FavoriteTests(TestCase):

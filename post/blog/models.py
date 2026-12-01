@@ -1,10 +1,23 @@
-from django.contrib.auth.models import AbstractUser
+from django.contrib.auth.models import AbstractUser, UserManager
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from phonenumber_field.modelfields import PhoneNumberField
 
 
+class CustomUserManager(UserManager):
+    """Пустой email хранит как NULL, чтобы unique не ломал пользователей без email."""
+
+    @classmethod
+    def normalize_email(cls, email):
+        if not email:
+            return None
+        return super().normalize_email(email)
+
+
 class User(AbstractUser):
+    objects = CustomUserManager()
+
+    email = models.EmailField(unique=True, null=True, verbose_name="Email")
     phone = PhoneNumberField(null=True, blank=True, verbose_name="Телефон")
     age = models.PositiveSmallIntegerField(
         validators=[MinValueValidator(17), MaxValueValidator(100)],
