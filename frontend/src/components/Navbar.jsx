@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/useAuth';
+import { mediaUrl } from '../api/media';
 import { FaSearch, FaHeart, FaEnvelope, FaUser, FaCog, FaSignOutAlt, FaPenAlt } from 'react-icons/fa';
 import Avatar from 'react-avatar';
 
@@ -58,7 +59,15 @@ export default function Navbar() {
             </Link>
             <div className="user-menu" ref={menuRef}>
               <button className="avatar-btn" onClick={() => setShowMenu(!showMenu)}>
-                <Avatar name={user.username} size="36" round="40px" />
+                {user.avatar ? (
+                  <img
+                    src={mediaUrl(user.avatar)}
+                    alt={user.username}
+                    className="navbar-avatar"
+                  />
+                ) : (
+                  <Avatar name={user.username} size="36" round="40px" />
+                )}
               </button>
               {showMenu && (
                 <div className="dropdown-menu">

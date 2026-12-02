@@ -214,7 +214,7 @@ class PostListSerializer(serializers.ModelSerializer):
             "created_at",
         )
 
-    def get_excerpt(self, obj):
+    def get_excerpt(self, obj) -> str:
         if obj.text:
             return obj.text[:200] + "..." if len(obj.text) > 200 else obj.text
         return ""
@@ -249,10 +249,10 @@ class PostDetailSerializer(serializers.ModelSerializer):
             self._favorite_ids[obj.pk] = favorite_id
         return self._favorite_ids[obj.pk]
 
-    def get_favorite_id(self, obj):
+    def get_favorite_id(self, obj) -> int | None:
         return self._get_favorite_id(obj)
 
-    def get_is_favorited(self, obj):
+    def get_is_favorited(self, obj) -> bool:
         return self._get_favorite_id(obj) is not None
 
 
@@ -283,16 +283,16 @@ class CommentSerializer(serializers.ModelSerializer):
         fields = ("id", "author", "parent", "text", "created_at", "replies", "likes_count", "is_liked")
         read_only_fields = ("id", "author", "created_at")
 
-    def get_replies(self, obj):
+    def get_replies(self, obj) -> list[dict]:
         replies = list(obj.replies.all())
         if not replies:
             return []
         return CommentSerializer(replies, many=True, context=self.context).data
 
-    def get_likes_count(self, obj):
+    def get_likes_count(self, obj) -> int:
         return obj.likes.count()
 
-    def get_is_liked(self, obj):
+    def get_is_liked(self, obj) -> bool:
         request = self.context.get("request")
         if request and request.user.is_authenticated:
             return obj.likes.filter(user=request.user).exists()

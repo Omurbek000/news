@@ -140,6 +140,15 @@ body {
   transform: scale(1.05);
 }
 
+.navbar-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid #f97316;
+  display: block;
+}
+
 .dropdown-menu {
   position: absolute;
   top: 50px;

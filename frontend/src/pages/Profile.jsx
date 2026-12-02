@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useAuth } from '../contexts/useAuth';
+import { mediaUrl } from '../api/media';
 import Avatar from 'react-avatar';
 
 export default function Profile() {
@@ -53,7 +54,11 @@ export default function Profile() {
 
         <div className="avatar-section">
           {avatarPreview ? (
-            <img src={avatarPreview} alt="Avatar" className="profile-avatar" />
+            <img
+              src={avatarPreview.startsWith('blob:') ? avatarPreview : mediaUrl(avatarPreview)}
+              alt="Avatar"
+              className="profile-avatar"
+            />
           ) : (
             <Avatar name={user.username} size="80" round="80px" />
           )}
