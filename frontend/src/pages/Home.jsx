@@ -88,6 +88,7 @@ export default function Home() {
             <option value="-created_at">Новые сначала</option>
             <option value="created_at">Старые сначала</option>
             <option value="-views">Самые просматриваемые</option>
+            <option value="-likes_count">Больше лайков</option>
             <option value="-favorites_count">Самые популярные</option>
           </select>
         </div>
@@ -111,7 +112,8 @@ export default function Home() {
                 <span>{post.author?.username}</span>
                 <span>{new Date(post.created_at).toLocaleDateString()}</span>
                 <span>👁️ {post.views}</span>
-                <span>❤️ {post.favorites_count}</span>
+                <span>❤️ {post.likes_count}</span>
+                <span>🔖 {post.favorites_count}</span>
               </div>
               <p className="post-excerpt">{post.excerpt}</p>
               <Link to={`/post/${post.id}`} className="read-more">Читать далее →</Link>

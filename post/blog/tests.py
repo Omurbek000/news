@@ -10,7 +10,9 @@ from rest_framework import status
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from .models import Category, Comment, Favorite, Message, Post
+from .models import (
+    Category, Comment, Favorite, Message, Notification, Post, PostLike,
+)
 
 User = get_user_model()
 
@@ -615,3 +617,169 @@ class ChangePasswordTests(TestCase):
             reverse("token_refresh"), {"refresh": str(new_refresh)}, format="json"
         )
         self.assertEqual(res.status_code, status.HTTP_200_OK)
+
+
+class PostLikeTests(TestCase):
+    """Тесты лайков постов."""
+
+    def setUp(self):
+        cache.clear()
+        self.client = APIClient()
+        self.author = User.objects.create_user(username="author", password="testpass123")
+        self.fan = User.objects.create_user(username="fan", password="testpass123")
+        self.post = Post.objects.create(
+            title="Post", text="Text", author=self.author, status="published"
+        )
+        self.like_url = f"/api/posts/{self.post.id}/like/"
+
+    def test_like_requires_auth(self):
+        res = self.client.post(self.like_url)
+        self.assertEqual(res.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_like_toggles(self):
+        self.client.force_authenticate(user=self.fan)
+
+        res = self.client.post(self.like_url)
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertTrue(res.data["is_liked"])
+        self.assertEqual(res.data["likes_count"], 1)
+        self.assertTrue(PostLike.objects.filter(user=self.fan, post=self.post).exists())
+
+        res = self.client.post(self.like_url)
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertFalse(res.data["is_liked"])
+        self.assertEqual(res.data["likes_count"], 0)
+        self.assertFalse(PostLike.objects.filter(user=self.fan, post=self.post).exists())
+
+    def test_like_creates_notification_for_author(self):
+        self.client.force_authenticate(user=self.fan)
+        self.client.post(self.like_url)
+
+        notification = Notification.objects.get()
+        self.assertEqual(notification.recipient, self.author)
+        self.assertEqual(notification.actor, self.fan)
+        self.assertEqual(notification.type, "post_like")
+        self.assertEqual(notification.post, self.post)
+        self.assertFalse(notification.is_read)
+
+    def test_unlike_removes_notification(self):
+        self.client.force_authenticate(user=self.fan)
+        self.client.post(self.like_url)
+        self.client.post(self.like_url)
+
+        self.assertEqual(Notification.objects.count(), 0)
+
+    def test_like_own_post_does_not_notify(self):
+        self.client.force_authenticate(user=self.author)
+        self.client.post(self.like_url)
+
+        self.assertEqual(Notification.objects.count(), 0)
+
+    def test_detail_returns_likes_count_and_is_liked(self):
+        PostLike.objects.create(user=self.fan, post=self.post)
+        detail_url = reverse("post-detail", args=[self.post.id])
+
+        self.client.force_authenticate(user=self.fan)
+        res = self.client.get(detail_url)
+        self.assertEqual(res.data["likes_count"], 1)
+        self.assertTrue(res.data["is_liked"])
+
+        self.client.force_authenticate(user=self.author)
+        res = self.client.get(detail_url)
+        self.assertEqual(res.data["likes_count"], 1)
+        self.assertFalse(res.data["is_liked"])
+
+    def test_list_returns_likes_count(self):
+        PostLike.objects.create(user=self.fan, post=self.post)
+
+        res = self.client.get(reverse("post-list"))
+        post_data = next(p for p in res.data["results"] if p["id"] == self.post.id)
+        self.assertEqual(post_data["likes_count"], 1)
+
+
+class NotificationTests(TestCase):
+    """Тесты уведомлений о лайках и комментариях."""
+
+    def setUp(self):
+        cache.clear()
+        self.client = APIClient()
+        self.author = User.objects.create_user(username="author", password="testpass123")
+        self.fan = User.objects.create_user(username="fan", password="testpass123")
+        self.stranger = User.objects.create_user(username="stranger", password="testpass123")
+        self.post = Post.objects.create(
+            title="Post", text="Text", author=self.author, status="published"
+        )
+
+    def test_list_requires_auth(self):
+        res = self.client.get(reverse("notification-list"))
+        self.assertEqual(res.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_list_returns_only_own_notifications(self):
+        Notification.objects.create(
+            recipient=self.author, actor=self.fan, type="post_like", post=self.post
+        )
+        Notification.objects.create(
+            recipient=self.fan, actor=self.author, type="post_like", post=self.post
+        )
+
+        self.client.force_authenticate(user=self.author)
+        res = self.client.get(reverse("notification-list"))
+
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(res.data["results"]), 1)
+        item = res.data["results"][0]
+        self.assertEqual(item["actor"]["username"], "fan")
+        self.assertEqual(item["post_title"], "Post")
+        self.assertEqual(item["type"], "post_like")
+
+    def test_unread_count(self):
+        Notification.objects.create(
+            recipient=self.author, actor=self.fan, type="post_like", post=self.post
+        )
+        Notification.objects.create(
+            recipient=self.author, actor=self.stranger, type="post_like",
+            post=self.post, is_read=True,
+        )
+
+        self.client.force_authenticate(user=self.author)
+        res = self.client.get("/api/notifications/unread-count/")
+
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.data["count"], 1)
+
+    def test_read_marks_only_own_notifications(self):
+        own = Notification.objects.create(
+            recipient=self.author, actor=self.fan, type="post_like", post=self.post
+        )
+        foreign = Notification.objects.create(
+            recipient=self.fan, actor=self.author, type="post_like", post=self.post
+        )
+
+        self.client.force_authenticate(user=self.author)
+        res = self.client.post("/api/notifications/read/")
+
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.data["updated"], 1)
+        own.refresh_from_db()
+        foreign.refresh_from_db()
+        self.assertTrue(own.is_read)
+        self.assertFalse(foreign.is_read)
+
+    def test_comment_creates_notification_for_post_author(self):
+        self.client.force_authenticate(user=self.fan)
+        res = self.client.post(
+            f"/api/posts/{self.post.id}/comments/", {"text": "Great post!"}
+        )
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+
+        notification = Notification.objects.get()
+        self.assertEqual(notification.recipient, self.author)
+        self.assertEqual(notification.actor, self.fan)
+        self.assertEqual(notification.type, "comment")
+        self.assertEqual(notification.comment_id, res.data["id"])
+
+    def test_comment_on_own_post_does_not_notify(self):
+        self.client.force_authenticate(user=self.author)
+        self.client.post(f"/api/posts/{self.post.id}/comments/", {"text": "Note"})
+
+        self.assertEqual(Notification.objects.count(), 0)

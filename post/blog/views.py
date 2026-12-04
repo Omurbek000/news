@@ -12,7 +12,9 @@ from rest_framework.throttling import ScopedRateThrottle
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from .models import Category, Comment, CommentLike, Favorite, Message, Post, User
+from .models import (
+    Category, Comment, CommentLike, Favorite, Message, Notification, Post, PostLike, User,
+)
 from .permissions import (
     IsAdminOrReadOnly,
     IsAuthorOrReadOnly,
@@ -30,6 +32,7 @@ from .serializers import (
     LogoutSerializer,
     MessageListSerializer,
     MessageSerializer,
+    NotificationSerializer,
     PostCreateUpdateSerializer,
     PostDetailSerializer,
     PostListSerializer,
@@ -153,7 +156,7 @@ class PostViewSet(viewsets.ModelViewSet):
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
     filterset_fields = ["category", "status", "author"]
     search_fields = ["title", "text"]
-    ordering_fields = ["created_at", "views", "favorites_count"]
+    ordering_fields = ["created_at", "views", "favorites_count", "likes_count"]
     ordering = ["-created_at"]
 
     def get_queryset(self):
@@ -161,6 +164,7 @@ class PostViewSet(viewsets.ModelViewSet):
             Post.objects.select_related("author", "category")
             .annotate(
                 favorites_count=Count("favorited_by", distinct=True),
+                likes_count=Count("liked_by", distinct=True),
                 comments_count=Count("comments", distinct=True),
             )
             .order_by("-created_at")
@@ -182,7 +186,7 @@ class PostViewSet(viewsets.ModelViewSet):
     def get_permissions(self):
         if self.action in ("list", "retrieve"):
             return [permissions.AllowAny()]
-        if self.action in ("create", "my"):
+        if self.action in ("create", "my", "like"):
             return [permissions.IsAuthenticated()]
         # update / partial_update / destroy — только автор поста
         return [IsAuthorOrReadOnly()]
@@ -214,6 +218,35 @@ class PostViewSet(viewsets.ModelViewSet):
             return self.get_paginated_response(serializer.data)
         serializer = self.get_serializer(queryset, many=True)
         return Response(serializer.data)
+
+    @action(detail=True, methods=["post"])
+    def like(self, request, pk=None):
+        """POST /api/posts/<id>/like/ — поставить или убрать лайк поста."""
+        post = self.get_object()
+        like, created = PostLike.objects.get_or_create(user=request.user, post=post)
+        if created:
+            if post.author_id and post.author_id != request.user.id:
+                Notification.objects.create(
+                    recipient=post.author,
+                    actor=request.user,
+                    type="post_like",
+                    post=post,
+                )
+        else:
+            like.delete()
+            Notification.objects.filter(
+                recipient=post.author,
+                actor=request.user,
+                type="post_like",
+                post=post,
+            ).delete()
+        return Response(
+            {
+                "detail": "Лайк поставлен." if created else "Лайк убран.",
+                "is_liked": created,
+                "likes_count": post.liked_by.count(),
+            }
+        )
 
 
 # ─────────────────────────── COMMENT ────────────────────────────
@@ -258,7 +291,16 @@ class CommentViewSet(viewsets.ModelViewSet):
         )
 
     def perform_create(self, serializer):
-        serializer.save(author=self.request.user, post=self.get_post())
+        comment = serializer.save(author=self.request.user, post=self.get_post())
+        post = comment.post
+        if post.author_id and post.author_id != self.request.user.id:
+            Notification.objects.create(
+                recipient=post.author,
+                actor=self.request.user,
+                type="comment",
+                post=post,
+                comment=comment,
+            )
 
     @action(detail=True, methods=["post"], permission_classes=[permissions.IsAuthenticated])
     def like(self, request, pk=None, post_pk=None):
@@ -438,3 +480,35 @@ class MessageViewSet(viewsets.GenericViewSet):
         message.is_read = True
         message.save()
         return Response({"detail": "Сообщение отмечено как прочитанное."})
+
+
+# ────────────────────────── NOTIFICATION ────────────────────────
+
+class NotificationViewSet(viewsets.ReadOnlyModelViewSet):
+    """Уведомления текущего пользователя о лайках и комментариях."""
+    serializer_class = NotificationSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):
+            return Notification.objects.none()
+        return (
+            Notification.objects.filter(recipient=self.request.user)
+            .select_related("actor", "post")
+        )
+
+    @extend_schema(responses=OpenApiTypes.OBJECT)
+    @action(detail=False, methods=["get"], url_path="unread-count")
+    def unread_count(self, request):
+        """GET /api/notifications/unread-count/ — число непрочитанных."""
+        count = self.get_queryset().filter(is_read=False).count()
+        return Response({"count": count})
+
+    @extend_schema(request=None, responses=OpenApiTypes.OBJECT)
+    @action(detail=False, methods=["post"])
+    def read(self, request):
+        """POST /api/notifications/read/ — отметить все уведомления прочитанными."""
+        updated = self.get_queryset().filter(is_read=False).update(is_read=True)
+        return Response(
+            {"detail": "Уведомления прочитаны.", "updated": updated}
+        )

@@ -6,7 +6,9 @@ from rest_framework import serializers
 from rest_framework.validators import UniqueValidator
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from .models import Category, Comment, CommentLike, Favorite, Message, Post, User
+from .models import (
+    Category, Comment, CommentLike, Favorite, Message, Notification, Post, User,
+)
 
 MAX_IMAGE_MB = settings.MAX_IMAGE_UPLOAD_SIZE // (1024 * 1024)
 
@@ -203,6 +205,7 @@ class PostListSerializer(serializers.ModelSerializer):
     author = UserShortSerializer(read_only=True)
     category = CategorySerializer(read_only=True)
     favorites_count = serializers.IntegerField(read_only=True)
+    likes_count = serializers.IntegerField(read_only=True)
     comments_count = serializers.IntegerField(read_only=True)
     excerpt = serializers.SerializerMethodField()
 
@@ -210,7 +213,7 @@ class PostListSerializer(serializers.ModelSerializer):
         model = Post
         fields = (
             "id", "title", "text", "excerpt", "image", "author", "category",
-            "status", "views", "favorites_count", "comments_count",
+            "status", "views", "favorites_count", "likes_count", "comments_count",
             "created_at",
         )
 
@@ -226,15 +229,17 @@ class PostDetailSerializer(serializers.ModelSerializer):
     author = UserShortSerializer(read_only=True)
     category = CategorySerializer(read_only=True)
     favorites_count = serializers.IntegerField(read_only=True)
+    likes_count = serializers.IntegerField(read_only=True)
     is_favorited = serializers.SerializerMethodField()
     favorite_id = serializers.SerializerMethodField()
+    is_liked = serializers.SerializerMethodField()
 
     class Meta:
         model = Post
         fields = (
             "id", "title", "text", "image", "author", "category",
-            "status", "views", "favorites_count", "is_favorited", "favorite_id",
-            "created_at", "updated_at",
+            "status", "views", "favorites_count", "likes_count", "is_favorited",
+            "favorite_id", "is_liked", "created_at", "updated_at",
         )
 
     def _get_favorite_id(self, obj):
@@ -254,6 +259,12 @@ class PostDetailSerializer(serializers.ModelSerializer):
 
     def get_is_favorited(self, obj) -> bool:
         return self._get_favorite_id(obj) is not None
+
+    def get_is_liked(self, obj) -> bool:
+        request = self.context.get("request")
+        if request and request.user.is_authenticated:
+            return obj.liked_by.filter(user=request.user).exists()
+        return False
 
 
 class PostCreateUpdateSerializer(ImageSizeValidationMixin, serializers.ModelSerializer):
@@ -399,3 +410,20 @@ class DialogSerializer(serializers.Serializer):
     last_message = serializers.CharField()
     last_message_at = serializers.DateTimeField()
     unread_count = serializers.IntegerField()
+
+
+# ──────────────────────── NOTIFICATION ──────────────────────────
+
+class NotificationSerializer(serializers.ModelSerializer):
+    """Уведомление о лайке или комментарии к посту."""
+
+    actor = UserShortSerializer(read_only=True)
+    post_title = serializers.CharField(source="post.title", read_only=True)
+
+    class Meta:
+        model = Notification
+        fields = (
+            "id", "type", "actor", "post", "post_title",
+            "comment", "is_read", "created_at",
+        )
+        read_only_fields = fields

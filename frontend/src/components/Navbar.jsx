@@ -2,11 +2,11 @@ import { useState, useRef, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/useAuth';
 import { mediaUrl } from '../api/media';
-import { FaSearch, FaHeart, FaEnvelope, FaUser, FaCog, FaSignOutAlt, FaPenAlt } from 'react-icons/fa';
+import { FaSearch, FaHeart, FaBell, FaEnvelope, FaUser, FaCog, FaSignOutAlt, FaPenAlt } from 'react-icons/fa';
 import Avatar from 'react-avatar';
 
 export default function Navbar() {
-  const { user, logout, unreadCount } = useAuth();
+  const { user, logout, unreadCount, notificationsCount } = useAuth();
   const navigate = useNavigate();
   const [searchQuery, setSearchQuery] = useState('');
   const [showMenu, setShowMenu] = useState(false);
@@ -53,6 +53,10 @@ export default function Navbar() {
               <FaPenAlt />
             </Link>
             <Link to="/favorites" className="icon-link"><FaHeart /></Link>
+            <Link to="/notifications" className="icon-link" title="Уведомления">
+              <FaBell />
+              {notificationsCount > 0 && <span className="badge">{notificationsCount}</span>}
+            </Link>
             <Link to="/messages" className="icon-link">
               <FaEnvelope />
               {unreadCount > 0 && <span className="badge">{unreadCount}</span>}

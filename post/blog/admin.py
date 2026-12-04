@@ -2,7 +2,9 @@ from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
 from django.utils.html import format_html
 
-from .models import Category, Comment, CommentLike, Favorite, Message, Post, User
+from .models import (
+    Category, Comment, CommentLike, Favorite, Message, Notification, Post, PostLike, User,
+)
 
 
 # ───────────────────────────── USER ─────────────────────────────
@@ -141,7 +143,6 @@ class FavoriteAdmin(admin.ModelAdmin):
 
 
 # ─────────────────────────── MESSAGE ────────────────────────────
-
 @admin.register(Message)
 class MessageAdmin(admin.ModelAdmin):
     list_display = ("id", "sender", "recipient", "short_text", "is_read", "created_at")
@@ -155,3 +156,29 @@ class MessageAdmin(admin.ModelAdmin):
     def short_text(self, obj):
         return obj.text[:60] + "..." if len(obj.text) > 60 else obj.text
     short_text.short_description = "Сообщение"
+
+
+# ─────────────────────────── POST LIKE ──────────────────────────
+
+@admin.register(PostLike)
+class PostLikeAdmin(admin.ModelAdmin):
+    list_display = ("id", "user", "post", "created_at")
+    list_display_links = ("id",)
+    list_filter = ("created_at",)
+    search_fields = ("user__username", "post__title")
+    ordering = ("-created_at",)
+    readonly_fields = ("created_at",)
+    autocomplete_fields = ("user", "post")
+
+
+# ────────────────────────── NOTIFICATION ────────────────────────
+
+@admin.register(Notification)
+class NotificationAdmin(admin.ModelAdmin):
+    list_display = ("id", "recipient", "actor", "type", "post", "is_read", "created_at")
+    list_display_links = ("id",)
+    list_filter = ("type", "is_read", "created_at")
+    search_fields = ("recipient__username", "actor__username", "post__title")
+    ordering = ("-created_at",)
+    readonly_fields = ("created_at",)
+    autocomplete_fields = ("recipient", "actor", "post", "comment")

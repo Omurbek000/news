@@ -222,6 +222,16 @@ export default function PostDetail() {
     }
   };
 
+  const handleLikePost = async () => {
+    if (!user) return;
+    try {
+      await api.post(`/posts/${id}/like/`);
+      fetchPost();
+    } catch (err) {
+      console.error('Like error:', err);
+    }
+  };
+
   if (error === 'notfound') {
     return (
       <div className="container" style={{ textAlign: 'center', padding: '3rem 1rem' }}>
@@ -252,8 +262,11 @@ export default function PostDetail() {
           <span>{post.author?.username}</span>
           <span>{new Date(post.created_at).toLocaleDateString()}</span>
           <span>👁️ {post.views}</span>
+          <button onClick={handleLikePost} className="fav-btn">
+            {post.is_liked ? '❤️' : '🤍'} {post.likes_count}
+          </button>
           <button onClick={handleFavorite} className="fav-btn">
-            {post.is_favorited ? '❤️ В избранном' : '🤍 В избранное'}
+            {post.is_favorited ? '⭐ В избранном' : '☆ В избранное'}
           </button>
         </div>
         <div className="content">{post.text}</div>

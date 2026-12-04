@@ -11,6 +11,7 @@ import Register from './pages/Register';
 import Profile from './pages/Profile';
 import Favorites from './pages/Favorites';
 import Messages from './pages/Messages';
+import Notifications from './pages/Notifications';
 import NotFound from './pages/NotFound';
 import Settings from './pages/Settings';
 
@@ -43,6 +44,11 @@ function App() {
             <Route path="/messages" element={
               <ProtectedRoute>
                 <Messages />
+              </ProtectedRoute>
+            } />
+            <Route path="/notifications" element={
+              <ProtectedRoute>
+                <Notifications />
               </ProtectedRoute>
             } />
             <Route path="/profile/settings" element={

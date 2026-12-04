@@ -137,6 +137,52 @@ class Favorite(models.Model):
         verbose_name_plural = "Избранное"
 
 
+class PostLike(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="post_likes")
+    post = models.ForeignKey(Post, on_delete=models.CASCADE, related_name="liked_by")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.user.username} лайкнул «{self.post.title}»"
+
+    class Meta:
+        unique_together = ("user", "post")
+        verbose_name = "Лайк поста"
+        verbose_name_plural = "Лайки постов"
+
+
+class Notification(models.Model):
+    TYPE_CHOICES = [
+        ("post_like", "Лайк поста"),
+        ("comment", "Комментарий"),
+    ]
+
+    recipient = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name="notifications"
+    )
+    actor = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name="acted_notifications"
+    )
+    type = models.CharField(max_length=20, choices=TYPE_CHOICES, verbose_name="Тип")
+    post = models.ForeignKey(
+        Post, on_delete=models.CASCADE, related_name="notifications"
+    )
+    comment = models.ForeignKey(
+        Comment, on_delete=models.CASCADE, null=True, blank=True,
+        related_name="notifications",
+    )
+    is_read = models.BooleanField(default=False, verbose_name="Прочитано")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.actor.username} → {self.recipient.username}: {self.get_type_display()}"
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "Уведомление"
+        verbose_name_plural = "Уведомления"
+
+
 class Message(models.Model):
     sender = models.ForeignKey(
         User, on_delete=models.CASCADE, related_name="sent_messages"

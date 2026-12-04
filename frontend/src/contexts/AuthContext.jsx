@@ -17,6 +17,7 @@ export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(() => Boolean(getStoredTokens().access));
   const [unreadCount, setUnreadCount] = useState(0);
+  const [notificationsCount, setNotificationsCount] = useState(0);
 
   useEffect(() => {
     if (!getStoredTokens().access) return;
@@ -36,10 +37,20 @@ export const AuthProvider = ({ children }) => {
     } catch { /* ignore */ }
   }, []);
 
+  const fetchNotificationsCount = useCallback(async () => {
+    try {
+      const res = await api.get('/notifications/unread-count/');
+      setNotificationsCount(res.data.count || 0);
+    } catch { /* ignore */ }
+  }, []);
+
   useEffect(() => {
     if (!user) return;
     api.get('/messages/dialogs/')
       .then(res => setUnreadCount(sumUnread(res.data.results || res.data)))
+      .catch(() => {});
+    api.get('/notifications/unread-count/')
+      .then(res => setNotificationsCount(res.data.count || 0))
       .catch(() => {});
   }, [user]);
 
@@ -48,6 +59,7 @@ export const AuthProvider = ({ children }) => {
       localStorage.removeItem('tokens');
       setUser(null);
       setUnreadCount(0);
+      setNotificationsCount(0);
     };
     window.addEventListener('auth:logout', handleForcedLogout);
     return () => window.removeEventListener('auth:logout', handleForcedLogout);
@@ -75,6 +87,7 @@ export const AuthProvider = ({ children }) => {
     localStorage.removeItem('tokens');
     setUser(null);
     setUnreadCount(0);
+    setNotificationsCount(0);
   };
 
   const updateUser = (data) => api.patch('/users/me/', data).then(res => setUser(res.data));
@@ -90,7 +103,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout, updateUser, uploadAvatar, unreadCount, refreshUnreadCount: fetchUnreadCount }}>
+    <AuthContext.Provider value={{ user, loading, login, register, logout, updateUser, uploadAvatar, unreadCount, refreshUnreadCount: fetchUnreadCount, notificationsCount, refreshNotificationsCount: fetchNotificationsCount }}>
       {children}
     </AuthContext.Provider>
   );

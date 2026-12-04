@@ -16,6 +16,7 @@ router.register(
 )
 router.register(r"favorites", views.FavoriteViewSet, basename="favorite")
 router.register(r"messages", views.MessageViewSet, basename="message")
+router.register(r"notifications", views.NotificationViewSet, basename="notification")
 
 # Основные маршруты API (без префикса /api/, так как он добавлен в корневом urls.py)
 urlpatterns = [
